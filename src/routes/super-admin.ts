@@ -13,12 +13,13 @@ import {
   updateManagedUser,
 } from '../services/super-admin-users.service.js';
 import { publishAccountChange } from '../sockets/realtime.js';
+import { emailSchema } from '../validators/email.js';
 
 const searchSchema = z.object({ search: z.string().trim().max(100).optional() }).strict();
 
 const createUserSchema = z.object({
   displayName: z.string().trim().min(2).max(100),
-  email: z.email().trim().toLowerCase(),
+  email: emailSchema,
   password: z.string().min(12).max(200),
   chatEnabled: z.boolean().optional().default(false),
   fileManagerEnabled: z.boolean().optional().default(false),
@@ -26,7 +27,7 @@ const createUserSchema = z.object({
 
 const updateUserSchema = z.object({
   displayName: z.string().trim().min(2).max(100).optional(),
-  email: z.email().trim().toLowerCase().optional(),
+  email: emailSchema.optional(),
   chatEnabled: z.boolean().optional(),
   fileManagerEnabled: z.boolean().optional(),
   isActive: z.boolean().optional(),

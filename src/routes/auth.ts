@@ -6,9 +6,10 @@ import { loginAccountLimiter, loginAddressLimiter, refreshLimiter } from '../mid
 import { authService } from '../services/auth.service.js';
 import { HttpError } from '../utils/http-error.js';
 import { refreshTokenLifetimeMs } from '../utils/tokens.js';
+import { emailSchema } from '../validators/email.js';
 
 const loginSchema = z.object({
-  email: z.email().trim().toLowerCase(),
+  email: emailSchema,
   password: z.string().min(1).max(200),
 }).strict();
 

@@ -49,6 +49,15 @@ export async function requireFile(fileId: string) {
   return file;
 }
 
+/** An item can be deleted by someone else between our check and the write; report that as a 404. */
+function toNotFound(error: unknown): unknown {
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === 'P2003') return new HttpError(404, 'FOLDER_NOT_FOUND', 'Folder was not found.');
+    if (error.code === 'P2025') return new HttpError(404, 'FILE_NOT_FOUND', 'File was not found.');
+  }
+  return error;
+}
+
 /** Folders from the root down to and including the given folder. */
 async function getFolderPath(folderId: string, db: Prisma.TransactionClient = prisma) {
   return db.$queryRaw<{ id: string; name: string }[]>`
@@ -101,7 +110,7 @@ export async function createFolder(ownerId: string, input: { name: string; paren
       organizationId: await getWorkspaceId(),
     },
     select: folderSelect,
-  });
+  }).catch((error: unknown) => { throw toNotFound(error); });
 }
 
 export async function updateFolder(folderId: string, input: { name?: string; parentFolderId?: string | null }) {
@@ -172,10 +181,7 @@ export async function storeUpload(
     return toFileView(file);
   } catch (error) {
     await removeStoredFile(upload.filename);
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
-      throw new HttpError(404, 'FOLDER_NOT_FOUND', 'Folder was not found.');
-    }
-    throw error;
+    throw toNotFound(error);
   }
 }
 
@@ -193,13 +199,13 @@ export async function updateFile(fileId: string, input: { name?: string; folderI
     where: { id: fileId },
     data: { originalName, folderId: input.folderId },
     select: fileSelect,
-  });
+  }).catch((error: unknown) => { throw toNotFound(error); });
   return toFileView(file);
 }
 
 export async function deleteFile(fileId: string): Promise<void> {
   const file = await requireFile(fileId);
-  await prisma.file.delete({ where: { id: fileId } });
+  await prisma.file.delete({ where: { id: fileId } }).catch((error: unknown) => { throw toNotFound(error); });
   await removeStoredFile(file.storageKey);
 }
 
