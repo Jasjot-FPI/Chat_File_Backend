@@ -136,6 +136,8 @@ async function streamFile(
       // Once streaming has started, an error means the client went away.
       if (!error || response.headersSent) resolve();
       else {
+        // Otherwise the JSON error would be labelled with the type of the missing file.
+        response.removeHeader('Content-Type');
         response.removeHeader('Content-Disposition');
         reject(new HttpError(404, 'FILE_CONTENT_MISSING', 'The stored file is no longer available.'));
       }
