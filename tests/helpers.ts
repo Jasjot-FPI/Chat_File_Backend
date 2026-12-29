@@ -36,7 +36,7 @@ let baseUrl = '';
 let organizationId = '';
 
 export async function startTestServer() {
-  // Prisma takes an advisory lock, so parallel test files can all run this safely.
+  // Test files share one database, so test:integration runs them one at a time (--test-concurrency=1).
   execSync('npx prisma migrate deploy', { env: process.env, stdio: 'pipe' });
   organizationId = (await prisma.organization.upsert({
     where: { slug: 'system' }, update: {}, create: { name: 'System', slug: 'system' },
