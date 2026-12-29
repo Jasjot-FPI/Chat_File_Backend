@@ -20,7 +20,7 @@
     "test:shared": "jest --coverage --collectCoverageFrom=\"src/{app,server}.ts\" --collectCoverageFrom=\"src/config/{env,database}.ts\" --collectCoverageFrom=\"src/middleware/{error-handler,rate-limit}.ts\" --collectCoverageFrom=\"src/services/workspace.service.ts\" --collectCoverageFrom=\"src/utils/http-error.ts\" tests/unit/shared",
     "test:scripts": "jest --coverage --collectCoverageFrom=\"prisma/*.ts\" tests/unit/scripts",
     "test:node": "tsx --test src/services/auth.service.test.ts src/services/super-admin-users.service.test.ts src/utils/file-types.test.ts",
-    "test:integration": "tsx --test tests/admin.test.ts tests/chat.test.ts tests/files.test.ts",
+    "test:integration": "tsx --test --test-concurrency=1 tests/admin.test.ts tests/chat.test.ts tests/files.test.ts",
     "db:validate": "prisma validate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
