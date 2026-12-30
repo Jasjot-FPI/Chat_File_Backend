@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -27,7 +28,7 @@ process.env.FILE_STORAGE_PATH = storageDirectory;
 
 const { prisma } = await import('../src/config/database.js');
 const { app } = await import('../src/app.js');
-const { startRealtime } = await import('../src/sockets/realtime.js');
+const { startRealtime } = await import('../src/modules/chat/chat.socket.js');
 export { prisma };
 
 export const password = 'correct-horse-battery';
@@ -36,7 +37,7 @@ let baseUrl = '';
 let organizationId = '';
 
 export async function startTestServer() {
-  // Prisma takes an advisory lock, so parallel test files can all run this safely.
+  // Test files share one database, so test:integration runs them one at a time (--test-concurrency=1).
   execSync('npx prisma migrate deploy', { env: process.env, stdio: 'pipe' });
   organizationId = (await prisma.organization.upsert({
     where: { slug: 'system' }, update: {}, create: { name: 'System', slug: 'system' },
@@ -69,6 +70,13 @@ export async function createUser(label: string, fields: Partial<User> = {}): Pro
 
 export interface ApiResult { status: number; body: any; headers: Headers; cookie: string | undefined } // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** Checks the common response format. Returns the data of a success, or the whole body of an error. */
+async function readJson(response: Response) {
+  const body = await response.json();
+  assert.equal(body.success, response.ok);
+  return response.ok ? body.data : body;
+}
+
 export async function api(
   method: string,
   path: string,
@@ -86,7 +94,7 @@ export async function api(
   const isJson = response.headers.get('content-type')?.includes('application/json');
   return {
     status: response.status,
-    body: isJson ? await response.json() : await response.text(),
+    body: isJson ? await readJson(response) : await response.text(),
     headers: response.headers,
     cookie: response.headers.getSetCookie().find((value) => value.startsWith('refresh_token='))?.split(';')[0],
   };
