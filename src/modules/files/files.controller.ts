@@ -1,8 +1,8 @@
-import type { RequestHandler, Response } from 'express';
-import { storagePath } from '../../config/storage.js';
+import type { RequestHandler } from 'express';
 import { getValidated, validate } from '../../middleware/validate.js';
 import { HttpError } from '../../utils/http-error.js';
 import { getAuthenticatedUser } from '../../utils/request-auth.js';
+import { sendStoredFile } from './file-storage.js';
 import { previewKindFor } from './file-types.js';
 import * as filesService from './files.service.js';
 import {
@@ -71,12 +71,12 @@ export const preview: RequestHandler = async (request, response) => {
   if (!previewKindFor(file.mimeType)) {
     throw new HttpError(415, 'PREVIEW_UNAVAILABLE', 'This format cannot be previewed. Download it instead.');
   }
-  await streamFile(response, file, 'inline');
+  await sendStoredFile(response, { ...file, name: file.originalName }, 'inline');
 };
 
 export const download: RequestHandler = async (request, response) => {
   const file = await filesService.requireFile(getValidated<typeof fileIdRequest>(request).params.fileId);
-  await streamFile(response, file, 'attachment');
+  await sendStoredFile(response, { ...file, name: file.originalName }, 'attachment');
 };
 
 export const updateFile: RequestHandler = async (request, response) => {
@@ -88,29 +88,3 @@ export const deleteFile: RequestHandler = async (request, response) => {
   await filesService.deleteFile(getValidated<typeof fileIdRequest>(request).params.fileId);
   response.status(204).end();
 };
-
-async function streamFile(
-  response: Response,
-  file: { originalName: string; mimeType: string; storageKey: string },
-  disposition: 'inline' | 'attachment',
-): Promise<void> {
-  const encodedName = encodeURIComponent(file.originalName).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`);
-  response.set({
-    'Content-Type': file.mimeType,
-    'Content-Disposition': `${disposition}; filename*=UTF-8''${encodedName}`,
-    'Cache-Control': 'private, no-store',
-    'Content-Security-Policy': "default-src 'none'; sandbox",
-  });
-  await new Promise<void>((resolve, reject) => {
-    response.sendFile(file.storageKey, { root: storagePath, cacheControl: false }, (error?: NodeJS.ErrnoException) => {
-      // Once streaming has started, an error means the client went away.
-      if (!error || response.headersSent) resolve();
-      else {
-        // Otherwise the JSON error would be labelled with the type of the missing file.
-        response.removeHeader('Content-Type');
-        response.removeHeader('Content-Disposition');
-        reject(new HttpError(404, 'FILE_CONTENT_MISSING', 'The stored file is no longer available.'));
-      }
-    });
-  });
-}

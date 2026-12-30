@@ -9,7 +9,7 @@ jest.mock('../../../config/database.js', () => jest.requireActual('../../../../t
 beforeEach(resetDatabase);
 
 const account = (overrides = {}) => ({
-  ...principal(), phone: null, passwordHash: 'stored-hash', organizationId: ids.organization, createdAt: new Date(), updatedAt: new Date(), ...overrides,
+  ...principal(), phone: null, lastSeenAt: null, passwordHash: 'stored-hash', organizationId: ids.organization, createdAt: new Date(), updatedAt: new Date(), ...overrides,
 });
 const storedToken = (overrides = {}) => ({
   id: 'token-1', userId: ids.user, tokenHash: hashRefreshToken('current'), revokedAt: null,

@@ -1,12 +1,12 @@
 import { describe, expect, test } from '@jest/globals';
-import { fileExtension, normalizeItemName, previewKindFor, requireSupportedType } from '../file-types.js';
+import { detectMimeType, fileExtension, normalizeItemName, previewKindFor } from '../file-types.js';
 
 const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 const office = Buffer.from([0xd0, 0xcf, 0x11, 0xe0]);
 const jpeg = Buffer.from([0xff, 0xd8, 0xff]);
 const text = Buffer.from('hello');
 
-describe('requireSupportedType', () => {
+describe('detectMimeType', () => {
   test.each([
     ['a.pdf', 'application/pdf', Buffer.from('%PDF-1.7')],
     ['a.png', 'image/png', Buffer.from([0x89, 0x50, 0x4e, 0x47])],
@@ -25,18 +25,16 @@ describe('requireSupportedType', () => {
     ['a.ppt', 'application/vnd.ms-powerpoint', office],
     ['a.zip', 'application/zip', zip],
   ])('%s maps to %s and checks its content', (name, mimeType, content) => {
-    const type = requireSupportedType(name);
-    expect(type.mimeType).toBe(mimeType);
-    expect(type.matches(content)).toBe(true);
-    expect(type.matches(Buffer.from([0x4d, 0x5a, 0x00]))).toBe(false);
+    expect(detectMimeType(name, content)).toBe(mimeType);
+    expect(detectMimeType(name, Buffer.from([0x4d, 0x5a, 0x00]))).toBe('application/octet-stream');
   });
 
-  test('a RIFF file that is not WEBP is refused', () => {
-    expect(requireSupportedType('a.webp').matches(Buffer.from('RIFF0000WAVE'))).toBe(false);
+  test('a RIFF file that is not WEBP is not treated as an image', () => {
+    expect(detectMimeType('a.webp', Buffer.from('RIFF0000WAVE'))).toBe('application/octet-stream');
   });
 
-  test.each(['page.html', 'icon.svg', 'run.exe', 'noextension', 'pdf.', 'x.constructor'])('%s is refused', (name) => {
-    expect(() => requireSupportedType(name)).toThrow(expect.objectContaining({ status: 415, code: 'UNSUPPORTED_FILE_TYPE' }));
+  test.each(['page.html', 'icon.svg', 'run.exe', 'noextension', 'pdf.', 'x.constructor', 'film.mp4'])('%s is only a download', (name) => {
+    expect(detectMimeType(name, text)).toBe('application/octet-stream');
   });
 });
 

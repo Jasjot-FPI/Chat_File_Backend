@@ -215,3 +215,76 @@ test('an open socket re-checks the database on every event', async () => {
   assert.equal((await send(socket, conversation.id, 'should fail')).error.code, 'MODULE_DISABLED');
   assert.equal(await prisma.message.count({ where: { conversationId: conversation.id } }), 0);
 });
+
+test('a group: create, message everyone, add, rename, promote, remove and leave', async () => {
+  const [ram, sham, eve] = [await chatUser('Ram'), await chatUser('Sham'), await chatUser('Eve')];
+  const [ramSocket, shamSocket, eveSocket] = [await connect(ram.token), await connect(sham.token), await connect(eve.token)];
+  const list = async (user: { token: string }) => (await api('GET', '/api/chat/conversations', { token: user.token })).body.conversations;
+  const updated = (socket: Socket) => next<{ conversationId: string }>(socket, 'conversation:updated');
+
+  const invited = updated(shamSocket);
+  const created = await api('POST', '/api/chat/groups', { token: ram.token, body: { name: 'Team', memberIds: [sham.id] } });
+  assert.equal(created.status, 201);
+  const { id } = created.body.conversation;
+  assert.equal((await invited).conversationId, id);
+  assert.equal((await list(sham))[0].group.name, 'Team'); // listed before the first message
+  const path = `/api/chat/groups/${id}`;
+  const messages = async (user: { token: string }) =>
+    (await api('GET', `/api/chat/conversations/${id}/messages`, { token: user.token }));
+  const bodies = async (user: { token: string }) => (await messages(user)).body.messages.map((message: { body: string }) => message.body);
+
+  const arrived = next<{ message: { body: string; sender: { displayName: string } } }>(shamSocket, 'message:new');
+  await send(ramSocket, id, 'Before Eve');
+  assert.equal((await arrived).message.sender.displayName, 'Ram');
+  assert.equal((await list(sham))[0].unreadCount, 1);
+
+  // Only admins change the group; a new member sees nothing from before joining.
+  assert.equal((await api('PATCH', path, { token: sham.token, body: { name: 'Nope' } })).status, 403);
+  assert.equal((await messages(eve)).status, 404);
+  const added = updated(eveSocket);
+  assert.equal((await api('POST', `${path}/members`, { token: ram.token, body: { userIds: [eve.id, sham.id] } })).status, 204);
+  await added;
+  assert.deepEqual(await bodies(eve), []);
+  const [forEve] = await list(eve);
+  assert.deepEqual([forEve.lastMessage, forEve.unreadCount, forEve.group.members.length], [null, 0, 3]);
+  const forShamAndEve = Promise.all([next(shamSocket, 'message:new'), next(eveSocket, 'message:new')]);
+  await send(ramSocket, id, 'Hello all');
+  await forShamAndEve;
+  assert.deepEqual([await bodies(eve), (await list(eve))[0].unreadCount], [['Hello all'], 1]);
+
+  assert.equal((await api('PATCH', path, { token: ram.token, body: { name: 'Renamed' } })).status, 204);
+  assert.equal((await list(eve))[0].group.name, 'Renamed');
+  assert.equal((await api('PATCH', `${path}/members/${sham.id}`, { token: ram.token, body: { isAdmin: true } })).status, 204);
+
+  // Someone who was removed is told, and is out at once.
+  const removed = updated(eveSocket);
+  assert.equal((await api('DELETE', `${path}/members/${eve.id}`, { token: sham.token })).status, 204);
+  await removed;
+  assert.equal((await send(eveSocket, id, 'still here?')).error.code, 'CONVERSATION_NOT_FOUND');
+  assert.deepEqual(await list(eve), []);
+
+  // When the last admin leaves, someone who stays becomes admin.
+  await api('PATCH', `${path}/members/${sham.id}`, { token: ram.token, body: { isAdmin: false } });
+  assert.equal((await api('DELETE', `${path}/members/${ram.id}`, { token: ram.token })).status, 204);
+  const [last] = await list(sham);
+  assert.deepEqual(last.group.members.map((member: { id: string; isAdmin: boolean }) => [member.id, member.isAdmin]), [[sham.id, true]]);
+  assert.equal((await send(shamSocket, id, 'Alone')).ok, true);
+});
+
+test('a group never ends up without an admin when two admins dismiss each other at once', async () => {
+  const [ram, sham] = [await chatUser('Ram'), await chatUser('Sham')];
+  const { conversation } = (await api('POST', '/api/chat/groups', { token: ram.token, body: { name: 'Team', memberIds: [sham.id] } })).body;
+  const dismiss = (token: string, userId: string, isAdmin: boolean) =>
+    api('PATCH', `/api/chat/groups/${conversation.id}/members/${userId}`, { token, body: { isAdmin } });
+  for (let round = 0; round < 5; round += 1) {
+    await prisma.conversationMember.updateMany({ where: { conversationId: conversation.id }, data: { isAdmin: true } });
+    await Promise.all([dismiss(ram.token, sham.id, false), dismiss(sham.token, ram.id, false)]);
+    assert.ok(await prisma.conversationMember.count({ where: { conversationId: conversation.id, isAdmin: true } }) >= 1);
+  }
+});
+
+test('people without Chat cannot be put in a group', async () => {
+  const [ram, off] = [await chatUser('Ram'), await createUser('Off')];
+  const refused = await api('POST', '/api/chat/groups', { token: ram.token, body: { name: 'Team', memberIds: [off.id] } });
+  assert.deepEqual([refused.status, refused.body.error.code], [409, 'PEER_UNAVAILABLE']);
+});

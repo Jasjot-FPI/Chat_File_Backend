@@ -172,12 +172,19 @@ describe('storeUpload', () => {
   });
 
   test.each([
-    ['content that does not match', 'Plan.pdf', 415, 'FILE_CONTENT_MISMATCH'],
-    ['an unsupported type', 'run.exe', 415, 'UNSUPPORTED_FILE_TYPE'],
-    ['an invalid name', '../a.pdf', 400, 'INVALID_NAME'],
-  ])('refuses %s and removes the content', async (_label, name, status, code) => {
+    ['content that does not match', 'Plan.pdf'],
+    ['an unknown type', 'film.mp4'],
+  ])('stores %s as a plain download', async (_label, name) => {
     const key = await storeOnDisk('MZ');
-    await expect(storeUpload(ids.user, null, upload(name, key))).rejects.toMatchObject({ status, code });
+    prisma.file.create.mockResolvedValue(file);
+    await storeUpload(ids.user, null, upload(name, key));
+    expect(prisma.file.create.mock.calls[0]![0].data).toMatchObject({ originalName: name, mimeType: 'application/octet-stream' });
+    expect(await exists(key)).toBe(true);
+  });
+
+  test('refuses an invalid name and removes the content', async () => {
+    const key = await storeOnDisk('MZ');
+    await expect(storeUpload(ids.user, null, upload('../a.pdf', key))).rejects.toMatchObject({ status: 400, code: 'INVALID_NAME' });
     expect(prisma.file.create).not.toHaveBeenCalled();
     expect(await exists(key)).toBe(false);
   });
