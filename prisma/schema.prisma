@@ -33,6 +33,8 @@ model Organization {
 model User {
   id                String               @id @default(uuid()) @db.Uuid
   email             String               @unique
+  /// With country code, such as +919876543210.
+  phone             String?              @unique
   passwordHash      String
   displayName       String
   role              Role                 @default(USER)
@@ -42,6 +44,7 @@ model User {
   organizationId    String               @db.Uuid
   organization      Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   refreshTokens     RefreshToken[]
+  passwordResetCode PasswordResetCode?
   conversationLinks ConversationMember[]
   messages          Message[]
   folders           Folder[]             @relation("FolderOwner")
@@ -65,6 +68,15 @@ model RefreshToken {
 
   @@index([userId, expiresAt])
   @@index([expiresAt])
+}
+
+/// The latest one-time code for a forgotten password. Only a hash of the code is stored.
+model PasswordResetCode {
+  userId    String   @id @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
 }
 
 model Conversation {

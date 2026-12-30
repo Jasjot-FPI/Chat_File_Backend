@@ -78,6 +78,12 @@ describe('handshake', () => {
   });
 });
 
+test('the Super Admin can connect without the chat setting', async () => {
+  accounts.set(ids.user, principal({ role: 'SUPER_ADMIN', chatEnabled: false }));
+  const { first } = await join('/chat', ids.user);
+  expect(first).toEqual({ userIds: [ids.user] });
+});
+
 test('presence is announced once per user, not once per tab', async () => {
   const { socket: mine, first } = await join('/chat', ids.user);
   expect(first).toEqual({ userIds: [ids.user] });

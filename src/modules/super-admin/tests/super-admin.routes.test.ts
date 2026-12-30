@@ -20,7 +20,7 @@ beforeEach(() => {
 
 const call = (method: 'get' | 'post' | 'patch', path: string) =>
   request(app)[method](`/api/super-admin${path}`).set('Authorization', signIn({ role: Role.SUPER_ADMIN }));
-const newUser = { displayName: 'New User', email: ' NEW@example.test ', password: 'long-enough-password' };
+const newUser = { displayName: 'New User', email: ' NEW@example.test ', password: '12345' };
 const userPath = `/users/${ids.peer}`;
 
 test('only a Super Admin has access', async () => {
@@ -49,7 +49,7 @@ describe('POST /users', () => {
     });
   });
 
-  test.each([{ password: 'too-short' }, { email: 'nope' }, { displayName: ' x ' }, { role: 'SUPER_ADMIN' }])('refuses %j', async (change) => {
+  test.each([{ password: '1234' }, { phone: '12345' }, { email: 'nope' }, { displayName: ' x ' }, { role: 'SUPER_ADMIN' }])('refuses %j', async (change) => {
     expect((await call('post', '/users').send({ ...newUser, ...change })).status).toBe(400);
     expect(service.createManagedUser).not.toHaveBeenCalled();
   });
@@ -80,6 +80,12 @@ describe('PATCH /users/:userId', () => {
     expect(service.updateManagedUser).toHaveBeenCalledWith(prisma, ids.peer, { email: 'changed@example.test' });
   });
 
+  test.each([['98765 43210', '+919876543210'], ['+1 (415) 555-0100', '+14155550100'], ['', null]])('stores the mobile number %p as %p', async (phone, stored) => {
+    service.updateManagedUser.mockResolvedValue(principal() as never);
+    expect((await call('patch', userPath).send({ phone })).status).toBe(200);
+    expect(service.updateManagedUser).toHaveBeenCalledWith(prisma, ids.peer, { phone: stored });
+  });
+
   test('refuses an empty change, a role change and an invalid id', async () => {
     expect((await call('patch', userPath).send({})).status).toBe(400);
     expect((await call('patch', userPath).send({ role: 'SUPER_ADMIN' })).status).toBe(400);
@@ -97,7 +103,7 @@ describe('PATCH /users/:userId', () => {
 
 test('POST /users/:userId/reset-password', async () => {
   const path = `${userPath}/reset-password`;
-  expect((await call('post', path).send({ password: 'long-enough-password' })).status).toBe(204);
-  expect(service.resetManagedUserPassword).toHaveBeenCalledWith(prisma, ids.peer, 'long-enough-password');
-  expect((await call('post', path).send({ password: 'short' })).status).toBe(400);
+  expect((await call('post', path).send({ password: '12345' })).status).toBe(204);
+  expect(service.resetManagedUserPassword).toHaveBeenCalledWith(prisma, ids.peer, '12345');
+  expect((await call('post', path).send({ password: '1234' })).status).toBe(400);
 });

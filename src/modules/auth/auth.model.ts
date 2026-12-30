@@ -1,4 +1,4 @@
-import type { Prisma, User } from '@prisma/client';
+import { Role, type Prisma, type User } from '@prisma/client';
 import { prisma } from '../../config/database.js';
 import type { AuthenticatedPrincipal } from '../../types/auth.js';
 
@@ -57,6 +57,49 @@ export class PrismaAuthRepository implements AuthRepository {
       data: { revokedAt: now },
     });
   }
+}
+
+/** Only active accounts with role USER, so a Super Admin password can never be reset this way. */
+export function findResettableUser(where: { id: string } | { phone: string }) {
+  return prisma.user.findFirst({
+    where: { ...where, role: Role.USER, isActive: true },
+    select: { id: true, phone: true, passwordHash: true },
+  });
+}
+
+const maxResetAttempts = 5;
+
+/** Replaces any earlier code of the user. */
+export async function saveResetCode(userId: string, codeHash: string, expiresAt: Date): Promise<void> {
+  const code = { codeHash, expiresAt, attempts: 0 };
+  await prisma.passwordResetCode.upsert({ where: { userId }, create: { userId, ...code }, update: code });
+}
+
+/** Returns false when there is no usable code: none was requested, it expired, or it was guessed too often. */
+export async function countResetAttempt(userId: string, now: Date): Promise<boolean> {
+  const counted = await prisma.passwordResetCode.updateMany({
+    where: { userId, expiresAt: { gt: now }, attempts: { lt: maxResetAttempts } },
+    data: { attempts: { increment: 1 } },
+  });
+  return counted.count === 1;
+}
+
+/** Returns true for the correct code, which can then not be used again. */
+export async function deleteResetCode(userId: string, codeHash: string): Promise<boolean> {
+  return (await prisma.passwordResetCode.deleteMany({ where: { userId, codeHash } })).count === 1;
+}
+
+/** Returns false when the account changed in the meantime, for example because the token was used twice at once. */
+export async function replacePassword(user: { id: string; passwordHash: string }, passwordHash: string): Promise<boolean> {
+  return prisma.$transaction(async (transaction) => {
+    const updated = await transaction.user.updateMany({
+      where: { id: user.id, role: Role.USER, isActive: true, passwordHash: user.passwordHash },
+      data: { passwordHash },
+    });
+    if (updated.count !== 1) return false;
+    await transaction.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    return true;
+  });
 }
 
 /** Reads the current account state. Permissions always come from here, never from token claims. */

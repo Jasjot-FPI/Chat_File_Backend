@@ -11,13 +11,18 @@ test('unknown endpoints are a JSON 404', async () => {
 });
 
 test('security and CORS headers are set', async () => {
-  const { headers } = await request(app).get('/api/nope');
+  const { headers } = await request(app).get('/api/nope').set('Origin', 'http://localhost:3000');
   expect(headers['x-powered-by']).toBeUndefined();
   expect(headers).toMatchObject({
     'x-content-type-options': 'nosniff',
     'access-control-allow-origin': 'http://localhost:3000',
     'access-control-allow-credentials': 'true',
   });
+});
+
+test('other websites are not allowed to read responses', async () => {
+  const { headers } = await request(app).get('/api/nope').set('Origin', 'http://evil.example');
+  expect(headers['access-control-allow-origin']).toBeUndefined();
 });
 
 test('broken and oversized JSON bodies are refused', async () => {

@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import { env } from '../../config/env.js';
 import { toSafeError } from '../../middleware/error-handler.js';
 import type { AuthenticatedPrincipal } from '../../types/auth.js';
+import { hasModule } from '../../utils/access.js';
 import { HttpError } from '../../utils/http-error.js';
 import { verifyAccessToken } from '../../utils/tokens.js';
 import { readPrincipal } from '../auth/auth.model.js';
@@ -13,7 +14,7 @@ import { receiptEvent, sendMessageEvent, typingEvent } from './chat.validation.j
 /*
  * Two namespaces share one connection:
  *   /session  any active user; pushes account and permission changes to open tabs
- *   /chat     only users with Chat enabled
+ *   /chat     only the Super Admin and users with Chat enabled
  * Presence is held in memory, so running several backend processes would need a shared adapter.
  */
 let io: Server | undefined;
@@ -30,7 +31,7 @@ async function requireActive(userId: string): Promise<AuthenticatedPrincipal> {
 
 async function requireChat(userId: string): Promise<AuthenticatedPrincipal> {
   const user = await requireActive(userId);
-  if (!user.chatEnabled) {
+  if (!hasModule(user, 'CHAT')) {
     throw new HttpError(403, 'MODULE_DISABLED', 'This module is not enabled for your account.');
   }
   return user;
@@ -159,5 +160,5 @@ export async function publishAccountChange(userId: string): Promise<void> {
   } else {
     io.of('/session').in(room(userId)).emit('session:updated', { user });
   }
-  if (!user?.isActive || !user.chatEnabled) io.of('/chat').in(room(userId)).disconnectSockets();
+  if (!user?.isActive || !hasModule(user, 'CHAT')) io.of('/chat').in(room(userId)).disconnectSockets();
 }

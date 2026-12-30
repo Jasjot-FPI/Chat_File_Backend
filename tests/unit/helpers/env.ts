@@ -11,4 +11,5 @@ Object.assign(process.env, {
   JWT_REFRESH_SECRET: 'unit-test-refresh-secret-0123456789abcdef',
   FILE_STORAGE_PATH: process.env.JEST_STORAGE_PATH,
   MAX_UPLOAD_MB: '1',
+  DEMO_OTP: 'false',
 });

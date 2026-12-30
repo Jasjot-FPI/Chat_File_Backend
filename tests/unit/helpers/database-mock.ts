@@ -20,6 +20,7 @@ export const createPrismaMock = () => ({
   user: model(),
   organization: model(),
   refreshToken: model(),
+  passwordResetCode: model(),
   conversation: model(),
   conversationMember: model(),
   message: model(),

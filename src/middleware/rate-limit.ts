@@ -27,6 +27,14 @@ export const loginAccountLimiter = createLimiter(10, (request) => {
   return `${byIp(request)}|${typeof email === 'string' ? email.trim().toLowerCase().slice(0, 320) : ''}`;
 }, true);
 export const loginAddressLimiter = createLimiter(100, byIp, true);
+/** Per number from any address, so a code cannot be guessed from several computers at once. */
+const byPhone = (request: Request): string => {
+  const phone: unknown = request.body?.phone;
+  return typeof phone === 'string' ? phone.replace(/\D/g, '').slice(-10) : '';
+};
+export const otpRequestLimiter = createLimiter(10, byPhone);
+export const otpVerifyLimiter = createLimiter(10, byPhone, true);
+export const resetPasswordLimiter = createLimiter(100, byIp);
 export const refreshLimiter = createLimiter(600, byIp);
 export const passwordChangeLimiter = createLimiter(100, byUser);
 export const uploadLimiter = createLimiter(500, byUser);
