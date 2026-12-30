@@ -7,7 +7,7 @@ jest.mock('../../../src/config/database.js', () => jest.requireActual('../helper
 test('unknown endpoints are a JSON 404', async () => {
   const response = await request(app).get('/api/nope');
   expect(response.status).toBe(404);
-  expect(response.body).toEqual({ error: { code: 'NOT_FOUND', message: 'Endpoint was not found.' } });
+  expect(response.body).toEqual({ success: false, error: { code: 'NOT_FOUND', message: 'Endpoint was not found.' } });
 });
 
 test('security and CORS headers are set', async () => {
