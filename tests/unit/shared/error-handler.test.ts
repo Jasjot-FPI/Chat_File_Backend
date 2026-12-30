@@ -57,14 +57,14 @@ describe('errorHandler', () => {
   test('sends a safe error without repeating the status in the body', () => {
     const { json, status } = run(prismaError('P2002'));
     expect(status).toHaveBeenCalledWith(409);
-    expect(json).toHaveBeenCalledWith({ error: { code: 'CONFLICT', message: 'A record with those details already exists.' } });
+    expect(json).toHaveBeenCalledWith({ success: false, error: { code: 'CONFLICT', message: 'A record with those details already exists.' } });
   });
 
   test('hides the details of an unexpected error from the client and the log', () => {
     const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const { json, status } = run(new Error('password=hunter2'));
     expect(status).toHaveBeenCalledWith(500);
-    expect(json).toHaveBeenCalledWith({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } });
+    expect(json).toHaveBeenCalledWith({ success: false, error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } });
     expect(JSON.stringify(log.mock.calls)).not.toContain('hunter2');
     run('not an error');
     expect(log).toHaveBeenLastCalledWith('Request failed', { method: 'GET', path: '/x', errorType: 'UnknownError' });

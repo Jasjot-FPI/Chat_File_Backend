@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express';
-import { prisma } from '../config/database.js';
+import { readPrincipal } from '../modules/auth/auth.model.js';
 import { verifyAccessToken } from '../utils/tokens.js';
 import { HttpError } from '../utils/http-error.js';
 import type { AuthenticatedPrincipal } from '../types/auth.js';
@@ -40,19 +40,5 @@ export function createAuthenticate(readUser: AuthenticatedUserReader): RequestHa
     next();
   };
 }
-
-/** Reads the current account state. Permissions always come from here, never from token claims. */
-export const readPrincipal: AuthenticatedUserReader = async (userId) => prisma.user.findUnique({
-  where: { id: userId },
-  select: {
-    id: true,
-    email: true,
-    displayName: true,
-    role: true,
-    isActive: true,
-    chatEnabled: true,
-    fileManagerEnabled: true,
-  },
-});
 
 export const authenticate = createAuthenticate(readPrincipal);

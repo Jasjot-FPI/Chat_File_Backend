@@ -53,8 +53,6 @@ jobs:
       - run: npm run db:generate
       - name: Jest tests with coverage
         run: npm run test:coverage
-      - name: Node test runner tests
-        run: npm run test:node
 
   integration:
     name: Integration tests

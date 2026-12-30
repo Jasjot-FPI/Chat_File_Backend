@@ -4,12 +4,10 @@ import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
 import { env } from '../config/env.js';
 import { HttpError } from '../utils/http-error.js';
+import { errorBody, type ApiErrorDetails } from './response.js';
 
-export interface SafeError {
+export interface SafeError extends ApiErrorDetails {
   status: number;
-  code: string;
-  message: string;
-  fields?: { field: string; message: string }[];
 }
 
 /** Maps any thrown value to a client-safe error. Returns null when the error is unexpected. */
@@ -50,8 +48,8 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, request, respo
   }
   const safe = toSafeError(error);
   if (safe) {
-    const { status, ...body } = safe;
-    response.status(status).json({ error: body });
+    const { status, ...details } = safe;
+    response.status(status).json(errorBody(details));
     return;
   }
 
@@ -60,5 +58,5 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, request, respo
     path: request.path,
     errorType: error instanceof Error ? error.name : 'UnknownError',
   });
-  response.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' } });
+  response.status(500).json(errorBody({ code: 'INTERNAL_ERROR', message: 'An unexpected error occurred.' }));
 };

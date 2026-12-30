@@ -3,7 +3,7 @@ import { app } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './config/database.js';
 import { ensurePrivateStorage } from './config/storage.js';
-import { startRealtime } from './sockets/realtime.js';
+import { startRealtime } from './modules/chat/chat.socket.js';
 
 async function start(): Promise<void> {
   await ensurePrivateStorage();

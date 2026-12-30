@@ -14,7 +14,7 @@ beforeEach(() => {
   jest.doMock('../../../src/app.js', () => ({ app: {} }));
   jest.doMock('../../../src/config/database.js', () => ({ prisma: { $disconnect: disconnect } }));
   jest.doMock('../../../src/config/storage.js', () => ({ ensurePrivateStorage }));
-  jest.doMock('../../../src/sockets/realtime.js', () => ({ startRealtime: () => ({ close }) }));
+  jest.doMock('../../../src/modules/chat/chat.socket.js', () => ({ startRealtime: () => ({ close }) }));
   jest.spyOn(process, 'on').mockImplementation(((event: string, listener: () => void) => {
     signals[event] = listener;
     return process;

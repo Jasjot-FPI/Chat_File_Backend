@@ -1,7 +1,7 @@
 /** Unit tests only. They mock the database, so no PostgreSQL server or .env file is needed. */
 export default {
   testEnvironment: 'node',
-  testMatch: ['<rootDir>/tests/unit/**/*.test.ts'],
+  testMatch: ['<rootDir>/src/modules/*/tests/**/*.test.ts', '<rootDir>/tests/unit/**/*.test.ts'],
   globalSetup: '<rootDir>/tests/unit/helpers/global-setup.mjs',
   globalTeardown: '<rootDir>/tests/unit/helpers/global-teardown.mjs',
   setupFiles: ['<rootDir>/tests/unit/helpers/env.ts'],
