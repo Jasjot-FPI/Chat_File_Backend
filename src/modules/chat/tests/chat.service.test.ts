@@ -25,16 +25,19 @@ const conversation = (peerUser = peer) => ({
 const asMembers = (peerUser = peer) => prisma.conversationMember.findMany.mockResolvedValue(conversation(peerUser).members);
 
 describe('listContacts', () => {
-  test('returns other active chat users', async () => {
+  test('returns the Super Admin and other active chat users', async () => {
     await listContacts(ids.user);
     expect(prisma.user.findMany.mock.calls[0]![0].where).toEqual({
-      id: { not: ids.user }, role: Role.USER, isActive: true, chatEnabled: true,
+      id: { not: ids.user }, isActive: true, AND: [{ OR: [{ role: Role.SUPER_ADMIN }, { chatEnabled: true }] }],
     });
   });
   test('searches name and email', async () => {
     await listContacts(ids.user, 'an');
     const contains = { contains: 'an', mode: 'insensitive' };
-    expect(prisma.user.findMany.mock.calls[0]![0].where.OR).toEqual([{ displayName: contains }, { email: contains }]);
+    expect(prisma.user.findMany.mock.calls[0]![0].where.AND).toEqual([
+      { OR: [{ role: Role.SUPER_ADMIN }, { chatEnabled: true }] },
+      { OR: [{ displayName: contains }, { email: contains }] },
+    ]);
   });
 });
 
@@ -71,11 +74,18 @@ describe('openDirectConversation', () => {
     ['unknown', null],
     ['inactive', { ...peer, isActive: false }],
     ['without chat', { ...peer, chatEnabled: false }],
-    ['a Super Admin', { ...peer, role: Role.SUPER_ADMIN }],
+    ['an inactive Super Admin', { ...peer, role: Role.SUPER_ADMIN, isActive: false }],
   ])('refuses a peer who is %s', async (_label, user) => {
     prisma.user.findUnique.mockResolvedValue(user);
     await expect(openDirectConversation(ids.user, ids.peer)).rejects.toMatchObject({ status: 404, code: 'PEER_UNAVAILABLE' });
     expect(prisma.conversation.create).not.toHaveBeenCalled();
+  });
+
+  test('accepts the Super Admin, who needs no chat setting', async () => {
+    const admin = { ...peer, role: Role.SUPER_ADMIN, chatEnabled: false };
+    prisma.user.findUnique.mockResolvedValue(admin);
+    prisma.conversation.findUnique.mockResolvedValue(conversation(admin));
+    await expect(openDirectConversation(ids.user, ids.peer)).resolves.toMatchObject({ peer: { id: ids.peer, available: true } });
   });
 
   test('returns the existing conversation, whoever opens it', async () => {

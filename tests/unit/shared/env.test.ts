@@ -28,7 +28,7 @@ describe('env', () => {
     expect(env).toMatchObject({
       NODE_ENV: 'development',
       BACKEND_PORT: 4000,
-      FRONTEND_URL: 'http://localhost:3000',
+      FRONTEND_URL: ['http://localhost:3000'],
       FILE_STORAGE_PATH: './uploads',
       MAX_UPLOAD_MB: 25,
     });
@@ -38,7 +38,18 @@ describe('env', () => {
     expect(await loadEnv({ BACKEND_PORT: '8080', MAX_UPLOAD_MB: '500' })).toMatchObject({ BACKEND_PORT: 8080, MAX_UPLOAD_MB: 500 });
   });
 
+  test('accepts several frontend addresses separated by commas', async () => {
+    const env = await loadEnv({ FRONTEND_URL: 'http://localhost:3000, http://192.168.1.15:3000' });
+    expect(env.FRONTEND_URL).toEqual(['http://localhost:3000', 'http://192.168.1.15:3000']);
+  });
+
+  test('demo OTPs are off by default and refused in production', async () => {
+    expect((await loadEnv({ DEMO_OTP: undefined })).DEMO_OTP).toBe(false);
+    await expect(loadEnv({ DEMO_OTP: 'true', NODE_ENV: 'production' })).rejects.toThrow('DEMO_OTP');
+  });
+
   test.each([
+    ['FRONTEND_URL', 'http://localhost:3000,nope'],
     ['DATABASE_URL', undefined],
     ['DATABASE_URL', 'not a url'],
     ['JWT_ACCESS_SECRET', 'x'.repeat(31)],

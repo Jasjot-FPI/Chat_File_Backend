@@ -189,7 +189,7 @@ test('a normal user cannot use Super Admin endpoints', async () => {
   assert.equal(error.status, 403);
 });
 
-test('Super Admin always has the dashboard and File Manager, but not Chat', async () => {
+test('Super Admin always has the dashboard, File Manager and Chat', async () => {
   const request = {
     auth: {
       id: userId,
@@ -203,9 +203,7 @@ test('Super Admin always has the dashboard and File Manager, but not Chat', asyn
   } as Request;
   assert.equal(await runMiddleware(authorize(Role.SUPER_ADMIN), request), undefined);
   assert.equal(await runMiddleware(authorizeModule('FILE_MANAGER'), request), undefined);
-  const denial = await runMiddleware(authorizeModule('CHAT'), request);
-  assert.ok(denial instanceof HttpError);
-  assert.equal(denial.code, 'MODULE_DISABLED');
+  assert.equal(await runMiddleware(authorizeModule('CHAT'), request), undefined);
 });
 
 test('module changes in the database affect subsequent requests with the same access token', async () => {

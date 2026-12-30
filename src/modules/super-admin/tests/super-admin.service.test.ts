@@ -44,7 +44,7 @@ describe('createManagedUser', () => {
     await createManagedUser(db, newUser);
     const query = prisma.user.create.mock.calls[0]![0];
     expect(query.data).toEqual({
-      displayName: 'New', email: 'new@example.test', passwordHash: 'hash(long-enough-password,12)', role: Role.USER,
+      displayName: 'New', email: 'new@example.test', phone: null, passwordHash: 'hash(long-enough-password,12)', role: Role.USER,
       organizationId: ids.organization, chatEnabled: false, fileManagerEnabled: false,
     });
     expect(query.select).not.toHaveProperty('passwordHash');

@@ -14,6 +14,7 @@ import {
 export interface CreateManagedUserInput {
   displayName: string;
   email: string;
+  phone?: string | null | undefined;
   password: string;
   chatEnabled?: boolean;
   fileManagerEnabled?: boolean;
@@ -22,6 +23,7 @@ export interface CreateManagedUserInput {
 export type UpdateManagedUserInput = Partial<{
   displayName: string;
   email: string;
+  phone: string | null;
   chatEnabled: boolean;
   fileManagerEnabled: boolean;
   isActive: boolean;
@@ -52,6 +54,7 @@ export async function createManagedUser(db: PrismaClient, input: CreateManagedUs
   return insertUser(db, {
     displayName: input.displayName,
     email: input.email,
+    phone: input.phone ?? null,
     passwordHash: await bcrypt.hash(input.password, 12),
     organizationId: systemOrganization.id,
     chatEnabled: input.chatEnabled ?? false,

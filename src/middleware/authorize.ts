@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import type { Role } from '@prisma/client';
+import { hasModule, type ProtectedModule } from '../utils/access.js';
 import { HttpError } from '../utils/http-error.js';
 
 export function authorize(...allowedRoles: Role[]): RequestHandler {
@@ -16,8 +17,6 @@ export function authorize(...allowedRoles: Role[]): RequestHandler {
   };
 }
 
-export type ProtectedModule = 'CHAT' | 'FILE_MANAGER';
-
 export function authorizeModule(module: ProtectedModule): RequestHandler {
   return (request, _response, next) => {
     const user = request.auth;
@@ -25,11 +24,7 @@ export function authorizeModule(module: ProtectedModule): RequestHandler {
       next(new HttpError(401, 'UNAUTHENTICATED', 'Authentication is required.'));
       return;
     }
-    // The Super Admin always manages files; Chat stays limited to users who have it enabled.
-    const enabled = module === 'CHAT'
-      ? user.chatEnabled
-      : user.role === 'SUPER_ADMIN' || user.fileManagerEnabled;
-    if (!enabled) {
+    if (!hasModule(user, module)) {
       next(new HttpError(403, 'MODULE_DISABLED', 'This module is not enabled for your account.'));
       return;
     }

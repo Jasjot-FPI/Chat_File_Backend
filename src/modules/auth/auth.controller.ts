@@ -4,7 +4,8 @@ import { getValidated, validate } from '../../middleware/validate.js';
 import { HttpError } from '../../utils/http-error.js';
 import { refreshTokenLifetimeMs } from '../../utils/tokens.js';
 import { authService } from './auth.service.js';
-import { loginRequest } from './auth.validation.js';
+import { forgotPasswordRequest, loginRequest, resetPasswordRequest, verifyOtpRequest } from './auth.validation.js';
+import { requestResetCode, resetPassword as setNewPassword, verifyResetCode } from './password-reset.service.js';
 
 const refreshCookieName = 'refresh_token';
 const refreshCookieOptions = {
@@ -26,6 +27,9 @@ function sendSession(response: Response, session: Awaited<ReturnType<typeof auth
 }
 
 export const validateLogin = validate(loginRequest);
+export const validateForgotPassword = validate(forgotPasswordRequest);
+export const validateVerifyOtp = validate(verifyOtpRequest);
+export const validateResetPassword = validate(resetPasswordRequest);
 
 export const login: RequestHandler = async (request, response) => {
   const { email, password } = getValidated<typeof loginRequest>(request).body;
@@ -50,6 +54,22 @@ export const refresh: RequestHandler = async (request, response) => {
 export const logout: RequestHandler = async (request, response) => {
   await authService.logout(readRefreshToken(request));
   response.clearCookie(refreshCookieName, refreshCookieOptions);
+  response.status(204).end();
+};
+
+export const forgotPassword: RequestHandler = async (request, response) => {
+  const { phone } = getValidated<typeof forgotPasswordRequest>(request).body;
+  response.success({ otp: await requestResetCode(phone) });
+};
+
+export const verifyOtp: RequestHandler = async (request, response) => {
+  const { phone, otp } = getValidated<typeof verifyOtpRequest>(request).body;
+  response.success({ token: await verifyResetCode(phone, otp) });
+};
+
+export const resetPassword: RequestHandler = async (request, response) => {
+  const { token, password } = getValidated<typeof resetPasswordRequest>(request).body;
+  await setNewPassword(token, password);
   response.status(204).end();
 };
 
