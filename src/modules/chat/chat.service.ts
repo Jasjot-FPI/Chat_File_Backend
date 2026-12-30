@@ -1,10 +1,10 @@
-import { Role } from '@prisma/client';
+import { hasModule } from '../../utils/access.js';
 import { getWorkspaceId } from '../workspace/workspace.service.js';
 import { HttpError } from '../../utils/http-error.js';
 import * as chatModel from './chat.model.js';
 import type { ConversationRecord, MessageView, NewMessage, Peer } from './chat.model.js';
 
-const canChat = (user: Peer): boolean => user.role === Role.USER && user.isActive && user.chatEnabled;
+const canChat = (user: Peer): boolean => user.isActive && hasModule(user, 'CHAT');
 const notFound = () => new HttpError(404, 'CONVERSATION_NOT_FOUND', 'Conversation was not found.');
 
 export async function listContacts(userId: string, search = '') {

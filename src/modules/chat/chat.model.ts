@@ -28,19 +28,21 @@ export type Peer = Prisma.UserGetPayload<{ select: typeof peerSelect }>;
 export type MessageView = Prisma.MessageGetPayload<{ select: typeof messageSelect }>;
 export type ConversationRecord = Prisma.ConversationGetPayload<{ include: typeof conversationInclude }>;
 
+/** Active people who can use Chat: the Super Admin and users who have it enabled. */
 export function findContacts(userId: string, search: string) {
   return prisma.user.findMany({
     where: {
       id: { not: userId },
-      role: Role.USER,
       isActive: true,
-      chatEnabled: true,
-      ...(search
-        ? { OR: [
-          { displayName: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
-        ] }
-        : {}),
+      AND: [
+        { OR: [{ role: Role.SUPER_ADMIN }, { chatEnabled: true }] },
+        ...(search
+          ? [{ OR: [
+            { displayName: { contains: search, mode: 'insensitive' as const } },
+            { email: { contains: search, mode: 'insensitive' as const } },
+          ] }]
+          : []),
+      ],
     },
     orderBy: { displayName: 'asc' },
     take: 50,

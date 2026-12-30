@@ -5,12 +5,14 @@ import { io, type Socket } from 'socket.io-client';
 import { api, createUser, login, prisma, startTestServer } from './helpers.js';
 
 let server: Awaited<ReturnType<typeof startTestServer>>;
+let admin: Awaited<ReturnType<typeof createUser>>;
 let adminToken = '';
 const sockets: Socket[] = [];
 
 before(async () => {
   server = await startTestServer();
-  adminToken = (await login(await createUser('Root', { role: 'SUPER_ADMIN' }))).token;
+  admin = await createUser('Root', { role: 'SUPER_ADMIN' });
+  adminToken = (await login(admin)).token;
 });
 after(async () => {
   sockets.forEach((socket) => socket.disconnect());
@@ -163,8 +165,26 @@ test('chat sockets reject missing tokens, bad tokens and users without Chat', as
   await assert.rejects(connect(undefined));
   await assert.rejects(connect('not-a-token'));
   await assert.rejects(connect(token), (error: Error & { data?: { code: string } }) => error.data?.code === 'MODULE_DISABLED');
-  await assert.rejects(connect(adminToken));
   assert.ok((await connect(token, '/session')).connected);
+});
+
+test('the Super Admin and a user can find and message each other', async () => {
+  const ram = await chatUser('Ram');
+  const finds = async (token: string, person: { id: string; email: string }) => {
+    const { contacts } = (await api('GET', `/api/chat/contacts?search=${encodeURIComponent(person.email)}`, { token })).body;
+    return contacts.map((contact: { id: string }) => contact.id);
+  };
+  assert.deepEqual([await finds(ram.token, admin), await finds(adminToken, ram)], [[admin.id], [ram.id]]);
+
+  const conversation = await open(ram.token, admin.id);
+  assert.equal(conversation.id, (await open(adminToken, ram.id)).id);
+  const [adminSocket, ramSocket] = [await connect(adminToken), await connect(ram.token)];
+  const toAdmin = next<{ message: { body: string } }>(adminSocket, 'message:new', (event) => event.message.body === 'Hello admin');
+  await send(ramSocket, conversation.id, 'Hello admin');
+  await toAdmin;
+  const toRam = next<{ message: { body: string } }>(ramSocket, 'message:new', (event) => event.message.body === 'Hello Ram');
+  assert.equal((await send(adminSocket, conversation.id, 'Hello Ram')).ok, true);
+  await toRam;
 });
 
 test('disabling Chat ends live chat and notifies the session without a new login', async () => {

@@ -33,7 +33,7 @@ describe('authorizeModule', () => {
   test.each([
     ['CHAT', { chatEnabled: true, fileManagerEnabled: false }, true],
     ['CHAT', { chatEnabled: false, fileManagerEnabled: true }, false],
-    ['CHAT', { role: Role.SUPER_ADMIN, chatEnabled: false }, false],
+    ['CHAT', { role: Role.SUPER_ADMIN, chatEnabled: false }, true],
     ['FILE_MANAGER', { chatEnabled: false, fileManagerEnabled: true }, true],
     ['FILE_MANAGER', { chatEnabled: true, fileManagerEnabled: false }, false],
     ['FILE_MANAGER', { role: Role.SUPER_ADMIN, fileManagerEnabled: false }, true],

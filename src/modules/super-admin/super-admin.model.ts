@@ -7,6 +7,7 @@ const managedUserSelect = {
   id: true,
   displayName: true,
   email: true,
+  phone: true,
   role: true,
   isActive: true,
   chatEnabled: true,
