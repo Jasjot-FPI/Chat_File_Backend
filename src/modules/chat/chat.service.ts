@@ -5,7 +5,7 @@ import { describeUpload, removeStoredFile, type Upload } from '../files/file-sto
 import * as chatModel from './chat.model.js';
 import type { ConversationRecord, Member, MessageView, NewAttachment, NewMessage, Peer } from './chat.model.js';
 
-const canChat = (user: Peer): boolean => user.isActive && hasModule(user, 'CHAT');
+export const canChat = (user: Peer): boolean => user.isActive && hasModule(user, 'CHAT');
 const maxGroupMembers = 100;
 const notFound = () => new HttpError(404, 'CONVERSATION_NOT_FOUND', 'Conversation was not found.');
 

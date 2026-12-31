@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { getValidated, validate } from '../../middleware/validate.js';
 import { HttpError } from '../../utils/http-error.js';
 import { getAuthenticatedUser } from '../../utils/request-auth.js';
+import { removeFromCall } from '../calls/calls.socket.js';
 import { sendStoredFile } from '../files/file-storage.js';
 import * as messageService from './chat-message.service.js';
 import * as chatService from './chat.service.js';
@@ -146,5 +147,6 @@ export const setGroupAdmin: RequestHandler = async (request, response) => {
 export const removeGroupMember: RequestHandler = async (request, response) => {
   const { params: { conversationId, userId } } = getValidated<typeof removeGroupMemberRequest>(request);
   publishConversationChange(conversationId, await chatService.removeGroupMember(getAuthenticatedUser(request).id, conversationId, userId));
+  removeFromCall(conversationId, userId);
   response.status(204).end();
 };
