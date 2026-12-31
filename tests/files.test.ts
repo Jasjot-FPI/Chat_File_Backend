@@ -54,10 +54,17 @@ test('upload stores privately; preview is inline and download is an attachment',
   }
 });
 
+test('other file types are stored as downloads without a preview', async () => {
+  for (const [name, content] of [['page.html', '<script>1</script>'], ['fake.pdf', 'MZ executable'], ['noextension', 'x']] as const) {
+    const { status, body } = await upload(name, content);
+    assert.deepEqual([status, body.file.mimeType, body.file.preview], [201, 'application/octet-stream', null]);
+    assert.equal((await api('GET', `/api/files/${body.file.id}/preview`, { token })).status, 415);
+    assert.equal((await api('DELETE', `/api/files/${body.file.id}`, { token })).status, 204);
+  }
+});
+
 test('refused uploads leave nothing on disk', async () => {
   const before = (await readdir(storageDirectory)).length;
-  assert.equal((await upload('page.html', '<script>1</script>')).status, 415);
-  assert.equal((await upload('fake.pdf', 'MZ executable')).status, 415);
   assert.equal((await upload('big.txt', 'x'.repeat(1024 * 1024 + 1))).status, 413);
   assert.equal((await upload('lost.pdf', pdf, randomUUID())).status, 404);
   assert.equal((await api('POST', '/api/files/upload', { token, form: new FormData() })).status, 400);

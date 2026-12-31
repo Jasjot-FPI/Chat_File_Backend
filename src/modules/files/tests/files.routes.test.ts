@@ -86,11 +86,10 @@ describe('POST /upload', () => {
     expect(upload).toMatchObject({ originalname: 'notes.txt', size: 5, filename: expect.stringMatching(/^[0-9a-f-]{36}$/) });
   });
 
-  test('refuses a request without a file, an unsupported type and a file over the limit', async () => {
+  test('refuses a request without a file and a file over the limit', async () => {
     const before = await readdir(storagePath);
     const missing = await call('post', '/upload');
     expect([missing.status, missing.body.error.code]).toEqual([400, 'FILE_REQUIRED']);
-    expect((await call('post', '/upload').attach('file', Buffer.from('x'), 'run.exe')).status).toBe(415);
     const large = await call('post', '/upload').attach('file', Buffer.alloc(1024 * 1024 + 1), 'big.txt');
     expect([large.status, large.body.error.code]).toEqual([413, 'FILE_TOO_LARGE']);
     expect(service.storeUpload).not.toHaveBeenCalled();
