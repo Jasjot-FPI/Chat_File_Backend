@@ -8,7 +8,7 @@ import { jest } from '@jest/globals';
 type AsyncMock = jest.Mock<(...args: any[]) => Promise<any>>;
 const methods = [
   'findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany',
-  'create', 'update', 'updateMany', 'upsert', 'delete', 'deleteMany', 'count',
+  'create', 'createMany', 'update', 'updateMany', 'upsert', 'delete', 'deleteMany', 'count',
 ] as const;
 type ModelMock = Record<typeof methods[number], AsyncMock>;
 
@@ -24,6 +24,9 @@ export const createPrismaMock = () => ({
   conversation: model(),
   conversationMember: model(),
   message: model(),
+  messageAttachment: model(),
+  messageReaction: model(),
+  hiddenMessage: model(),
   folder: model(),
   file: model(),
   $queryRaw: asyncMock(),

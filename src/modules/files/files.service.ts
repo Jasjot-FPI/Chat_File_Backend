@@ -1,16 +1,8 @@
-import { open, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
 import { Prisma } from '@prisma/client';
-import { storagePath } from '../../config/storage.js';
 import { getWorkspaceId } from '../workspace/workspace.service.js';
 import { HttpError } from '../../utils/http-error.js';
-import {
-  fileExtension,
-  normalizeItemName,
-  previewKindFor,
-  requireSupportedType,
-  signatureLength,
-} from './file-types.js';
+import { describeUpload, removeStoredFile, type Upload } from './file-storage.js';
+import { fileExtension, normalizeItemName, previewKindFor } from './file-types.js';
 import * as filesModel from './files.model.js';
 import type { Database, FileRecord } from './files.model.js';
 
@@ -102,22 +94,14 @@ export async function deleteFolder(folderId: string): Promise<void> {
   await Promise.all(storageKeys.map(removeStoredFile));
 }
 
-export async function storeUpload(
-  ownerId: string,
-  folderId: string | null,
-  upload: { originalname: string; filename: string; size: number },
-) {
+export async function storeUpload(ownerId: string, folderId: string | null, upload: Upload) {
   try {
-    const originalName = normalizeItemName(upload.originalname);
-    const type = requireSupportedType(originalName);
-    if (!type.matches(await readHead(upload.filename))) {
-      throw new HttpError(415, 'FILE_CONTENT_MISMATCH', 'The file content does not match its extension.');
-    }
+    const { name, mimeType } = await describeUpload(upload);
     const file = await filesModel.insertFile({
-      originalName,
+      originalName: name,
       storedName: upload.filename,
       storageKey: upload.filename,
-      mimeType: type.mimeType,
+      mimeType,
       sizeBytes: upload.size,
       ownerId,
       folderId,
@@ -149,23 +133,4 @@ export async function deleteFile(fileId: string): Promise<void> {
   const file = await requireFile(fileId);
   await filesModel.removeFile(fileId).catch((error: unknown) => { throw toNotFound(error); });
   await removeStoredFile(file.storageKey);
-}
-
-async function readHead(storageKey: string): Promise<Buffer> {
-  const handle = await open(join(storagePath, storageKey), 'r');
-  try {
-    const { buffer, bytesRead } = await handle.read(Buffer.alloc(signatureLength), 0, signatureLength, 0);
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await handle.close();
-  }
-}
-
-/** The database row is already gone, so a leftover file is unreachable; log it for cleanup. */
-async function removeStoredFile(storageKey: string): Promise<void> {
-  try {
-    await unlink(join(storagePath, storageKey));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Stored file could not be removed', { storageKey });
-  }
 }

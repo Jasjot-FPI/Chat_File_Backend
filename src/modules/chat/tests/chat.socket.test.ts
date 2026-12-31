@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { Server } from 'socket.io';
 import { io as connect, type Socket } from 'socket.io-client';
 import * as chatService from '../chat.service.js';
-import { publishAccountChange, startRealtime } from '../chat.socket.js';
+import { publishAccountChange, publishConversationChange, startRealtime } from '../chat.socket.js';
 import type { AuthenticatedPrincipal } from '../../../types/auth.js';
 import { HttpError } from '../../../utils/http-error.js';
 import { createAccessToken } from '../../../utils/tokens.js';
@@ -26,6 +26,7 @@ const receiptInput = { conversationId: ids.conversation, messageId: ids.message 
 
 beforeAll(async () => {
   await publishAccountChange(ids.user); // must be harmless before the server has started
+  publishConversationChange(ids.conversation, [ids.user]);
   const http = createServer();
   server = startRealtime(http);
   await new Promise<void>((resolve) => { http.listen(0, '127.0.0.1', resolve); });
@@ -90,7 +91,10 @@ test('presence is announced once per user, not once per tab', async () => {
   const online = next(mine, 'presence');
   const tab = await join('/chat', ids.peer);
   await expect(online).resolves.toEqual({ userId: ids.peer, online: true });
+  const savesOfPeer = () => prisma.user.updateMany.mock.calls.filter(([query]) => query.where.id === ids.peer).length;
+  expect(savesOfPeer()).toBe(1);
   const secondTab = await join('/chat', ids.peer);
+  expect(savesOfPeer()).toBe(1);
 
   const events: unknown[] = [];
   mine.on('presence', (event) => events.push(event));
@@ -99,12 +103,13 @@ test('presence is announced once per user, not once per tab', async () => {
   const offline = next(mine, 'presence');
   secondTab.socket.disconnect();
   await offline;
-  expect(events).toEqual([{ userId: ids.peer, online: false }]);
+  expect(events).toEqual([{ userId: ids.peer, online: false, lastSeenAt: expect.any(String) }]);
+  expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: ids.peer }, data: { lastSeenAt: expect.any(Date) } });
 });
 
 describe('message:send', () => {
   test('delivers a new message to both users', async () => {
-    service.sendMessage.mockResolvedValue({ message, recipientId: ids.peer, created: true } as never);
+    service.sendMessage.mockResolvedValue({ message, recipientIds: [ids.peer], created: true } as never);
     const [{ socket: mine }, { socket: theirs }] = [await join('/chat', ids.user), await join('/chat', ids.peer)];
     const received = Promise.all([next(mine, 'message:new'), next(theirs, 'message:new')]);
     await expect(send(mine, 'message:send', { ...sendInput, body: ' hi ' })).resolves.toEqual({ ok: true, message });
@@ -113,7 +118,7 @@ describe('message:send', () => {
   });
 
   test('conflict: a retried message is acknowledged but not delivered again', async () => {
-    service.sendMessage.mockResolvedValue({ message, recipientId: ids.peer, created: false } as never);
+    service.sendMessage.mockResolvedValue({ message, recipientIds: [ids.peer], created: false } as never);
     const { socket } = await join('/chat', ids.user);
     const delivered = jest.fn();
     socket.on('message:new', delivered);
@@ -144,7 +149,7 @@ describe('message:send', () => {
   });
 
   test('allows 30 messages in 10 seconds', async () => {
-    service.sendMessage.mockResolvedValue({ message, recipientId: ids.peer, created: false } as never);
+    service.sendMessage.mockResolvedValue({ message, recipientIds: [ids.peer], created: false } as never);
     const clock = jest.spyOn(Date, 'now');
     const start = Date.now();
     clock.mockReturnValue(start);
@@ -169,7 +174,7 @@ describe('message:send', () => {
 describe('receipts and typing', () => {
   test.each([['message:delivered', false], ['conversation:read', true]])('%s informs the peer', async (event, read) => {
     const receipt = { conversationId: ids.conversation, userId: ids.user };
-    service.markReceipt.mockResolvedValue({ receipt, peerId: ids.peer, changed: true } as never);
+    service.markReceipt.mockResolvedValue({ receipt, otherIds: [ids.peer], changed: true } as never);
     const [{ socket: mine }, { socket: theirs }] = [await join('/chat', ids.user), await join('/chat', ids.peer)];
     const received = next(theirs, 'conversation:receipt');
     await expect(send(mine, event, receiptInput)).resolves.toEqual({ ok: true });
@@ -178,7 +183,7 @@ describe('receipts and typing', () => {
   });
 
   test('conflict: a receipt that changes nothing is not broadcast', async () => {
-    service.markReceipt.mockResolvedValue({ receipt: {}, peerId: ids.peer, changed: false } as never);
+    service.markReceipt.mockResolvedValue({ receipt: {}, otherIds: [ids.peer], changed: false } as never);
     const { socket } = await join('/chat', ids.user);
     const received = jest.fn();
     socket.on('conversation:receipt', received);
@@ -188,7 +193,7 @@ describe('receipts and typing', () => {
   });
 
   test('typing reaches only the peer', async () => {
-    service.requireMembership.mockResolvedValue({ peer });
+    service.requireMembership.mockResolvedValue({ otherIds: [ids.peer] } as never);
     const [{ socket: mine }, { socket: theirs }] = [await join('/chat', ids.user), await join('/chat', ids.peer)];
     const received = next(theirs, 'typing');
     const typing = { conversationId: ids.conversation, isTyping: true };
@@ -196,13 +201,35 @@ describe('receipts and typing', () => {
     await expect(received).resolves.toEqual({ ...typing, userId: ids.user });
   });
 
+  test('typing alone in a group is not sent to people outside it', async () => {
+    service.requireMembership.mockResolvedValue({ otherIds: [] } as never);
+    const [{ socket: mine }, { socket: theirs }] = [await join('/chat', ids.user), await join('/chat', ids.peer)];
+    const received = jest.fn();
+    theirs.on('typing', received);
+    await send(mine, 'typing', { conversationId: ids.conversation, isTyping: true });
+    await send(theirs, 'typing', { conversationId: ids.conversation, isTyping: true }); // a leaked event would be here by now
+    expect(received).not.toHaveBeenCalled();
+  });
+
   test('an event without an acknowledgement is accepted', async () => {
-    service.requireMembership.mockResolvedValue({ peer });
+    service.requireMembership.mockResolvedValue({ otherIds: [ids.peer] } as never);
     const [{ socket: mine }, { socket: theirs }] = [await join('/chat', ids.user), await join('/chat', ids.peer)];
     const received = next(theirs, 'typing');
     mine.emit('typing', { conversationId: ids.conversation, isTyping: false });
     await expect(received).resolves.toMatchObject({ isTyping: false });
   });
+});
+
+test('publishConversationChange reaches only the given users', async () => {
+  const [{ socket: mine }, { socket: theirs }] = [await join('/chat', ids.user), await join('/chat', ids.peer)];
+  const leaked = jest.fn();
+  mine.on('conversation:updated', leaked);
+  const received = next(theirs, 'conversation:updated');
+  publishConversationChange(ids.conversation, []);
+  publishConversationChange(ids.conversation, [ids.peer]);
+  await expect(received).resolves.toEqual({ conversationId: ids.conversation });
+  await send(mine, 'typing', {}); // events arrive in order, so a leaked one would be here by now
+  expect(leaked).not.toHaveBeenCalled();
 });
 
 describe('publishAccountChange', () => {

@@ -8,6 +8,7 @@ const ascii = (text: string, offset = 0): Signature => (head) =>
   head.toString('latin1', offset, offset + text.length) === text;
 const isZip = startsWith(0x50, 0x4b, 0x03, 0x04);
 const isLegacyOffice = startsWith(0xd0, 0xcf, 0x11, 0xe0);
+const isWebm = startsWith(0x1a, 0x45, 0xdf, 0xa3);
 const isText: Signature = (head) => !head.includes(0);
 
 export type PreviewKind = 'pdf' | 'image' | 'text' | 'docx' | 'xlsx';
@@ -16,8 +17,9 @@ interface FileType { mimeType: string; matches: Signature; preview?: PreviewKind
 const openXml = 'application/vnd.openxmlformats-officedocument';
 
 /**
- * Accepted uploads. The stored MIME type comes from this table, never from the browser, and
- * formats a browser could execute (HTML, SVG, scripts) are deliberately missing.
+ * Known formats. Every other file is accepted too, but only as a download without a preview.
+ * The stored MIME type comes from here, never from the browser, and formats a browser could
+ * execute (HTML, SVG, scripts) are deliberately missing, so they are never shown inside the application.
  */
 const fileTypes: Record<string, FileType> = {
   '.pdf': { mimeType: 'application/pdf', matches: ascii('%PDF-'), preview: 'pdf' },
@@ -35,19 +37,28 @@ const fileTypes: Record<string, FileType> = {
   '.doc': { mimeType: 'application/msword', matches: isLegacyOffice },
   '.xls': { mimeType: 'application/vnd.ms-excel', matches: isLegacyOffice },
   '.ppt': { mimeType: 'application/vnd.ms-powerpoint', matches: isLegacyOffice },
+  // Played inside Chat. ".weba" and ".m4a" are also the formats of voice messages.
+  '.mp4': { mimeType: 'video/mp4', matches: ascii('ftyp', 4) },
+  '.webm': { mimeType: 'video/webm', matches: isWebm },
+  '.m4a': { mimeType: 'audio/mp4', matches: ascii('ftyp', 4) },
+  '.weba': { mimeType: 'audio/webm', matches: isWebm },
+  '.mp3': { mimeType: 'audio/mpeg', matches: (head) => ascii('ID3')(head) || (head[0] === 0xff && (head[1]! & 0xe0) === 0xe0) },
+  '.ogg': { mimeType: 'audio/ogg', matches: ascii('OggS') },
+  '.wav': { mimeType: 'audio/wav', matches: (head) => ascii('RIFF')(head) && ascii('WAVE', 8)(head) },
   '.zip': { mimeType: 'application/zip', matches: isZip },
 };
+
+/** Tells browsers to save the file and not to interpret it. */
+const unknownMimeType = 'application/octet-stream';
 
 export const signatureLength = 4096;
 export const fileExtension = (name: string): string => extname(name).toLowerCase();
 
-export function requireSupportedType(name: string): FileType {
+/** A known format needs the right extension and matching content, so a renamed file is never previewed. */
+export function detectMimeType(name: string, head: Buffer): string {
   const extension = fileExtension(name);
   const type = Object.hasOwn(fileTypes, extension) ? fileTypes[extension] : undefined;
-  if (!type) {
-    throw new HttpError(415, 'UNSUPPORTED_FILE_TYPE', `This file type is not supported. Allowed: ${Object.keys(fileTypes).join(', ')}.`);
-  }
-  return type;
+  return type?.matches(head) ? type.mimeType : unknownMimeType;
 }
 
 export function previewKindFor(mimeType: string): PreviewKind | null {
